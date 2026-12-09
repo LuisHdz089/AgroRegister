@@ -209,7 +209,7 @@ class FichaAnimalPage extends StatelessWidget {
                 _Fila(
                   icon: Icons.local_fire_department_outlined,
                   label: 'Fierro o Marca Registrada',
-                  value: rancho.value.nombre,
+                  value: a.extra['Fierro'] ?? rancho.value.nombre,
                   trailing: rancho.value.fierroFoto == null
                       ? Icon(Icons.verified_user_outlined, size: 20, color: AppColors.textMuted)
                       : FotoAnimal(
@@ -234,6 +234,12 @@ class FichaAnimalPage extends StatelessWidget {
                           style: TextButton.styleFrom(foregroundColor: AppColors.primary),
                         ),
                 ),
+                // Datos traídos del Excel del productor (arete de la madre, clasificación, folio REEMO…).
+                for (final MapEntry(:key, :value) in a.extra.entries)
+                  if (key != 'Fierro') ...[
+                    const SizedBox(height: 10),
+                    _Fila(icon: Icons.info_outline, label: key, value: value, trailing: const SizedBox.shrink()),
+                  ],
               ],
             ),
           ),

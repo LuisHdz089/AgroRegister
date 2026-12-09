@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -7,8 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart' show sqfliteFfiInit, databaseFactoryFfi;
 
+import 'bd_fabrica.dart';
 import 'pages/animales_page.dart';
 import 'pages/legal_page.dart';
 import 'pages/movimientos_page.dart';
@@ -64,7 +63,7 @@ Future<void> _crearTablas(Database db, int version) async {
   b.execute('''CREATE TABLE animales (
     codigo TEXT PRIMARY KEY, nombre TEXT, sexo TEXT, edad TEXT, raza TEXT, arete TEXT, ubicacion TEXT,
     color TEXT, nota TEXT, en_tratamiento INTEGER NOT NULL DEFAULT 0, foto TEXT,
-    especie TEXT NOT NULL DEFAULT 'Bovino', documento TEXT)''');
+    especie TEXT NOT NULL DEFAULT 'Bovino', documento TEXT, extra TEXT)''');
   b.execute('''CREATE TABLE movimientos (
     folio TEXT PRIMARY KEY, tipo TEXT NOT NULL, fecha TEXT NOT NULL, animal_codigo TEXT NOT NULL,
     notas TEXT, origen_destino TEXT, monto REAL, guia TEXT, documento TEXT)''');
@@ -89,6 +88,7 @@ Map<String, Object?> _filaAnimal(Animal a) => {
       'foto': a.foto,
       'especie': a.especie,
       'documento': a.documento,
+      'extra': a.extra.isEmpty ? null : jsonEncode(a.extra),
     };
 
 Animal _animalDeFila(Map<String, Object?> f) => Animal(
@@ -105,6 +105,7 @@ Animal _animalDeFila(Map<String, Object?> f) => Animal(
       foto: f['foto'] as String?,
       especie: f['especie'] as String? ?? 'Bovino',
       documento: f['documento'] as String?,
+      extra: f['extra'] == null ? const {} : Map<String, String>.from(jsonDecode(f['extra'] as String) as Map),
     );
 
 /// Reescribe la tabla completa dentro de una transacción.
@@ -225,22 +226,19 @@ Future<void> _cargar() async {
 /// Abre la base de datos, la llena la primera vez y guarda cada cambio posterior.
 /// [ruta] permite usar una base en memoria en las pruebas.
 Future<void> iniciarDatos({String? ruta}) async {
-  // Android/iOS usan el plugin nativo; Windows, Linux y macOS usan la versión FFI de SQLite.
-  if (!Platform.isAndroid && !Platform.isIOS) {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  }
+  prepararBaseDeDatos();
   _db = await openDatabase(
-    ruta ?? p.join(await getDatabasesPath(), 'vacatec.db'),
-    version: 5,
+    ruta ?? (kIsWeb ? 'vacatec.db' : p.join(await getDatabasesPath(), 'vacatec.db')),
+    version: 6,
     onCreate: _crearTablas,
     // v2: imagen del fierro del rancho. v3: especie de cada animal (los existentes son bovinos). v4: documento del animal.
-    // v5: dato propio de cada incidencia (diagnóstico, causa…).
+    // v5: dato propio de cada incidencia (diagnóstico, causa…). v6: datos extra del animal traídos de Excel.
     onUpgrade: (db, anterior, _) async {
       if (anterior < 2) await db.execute('ALTER TABLE rancho ADD COLUMN fierro_foto TEXT');
       if (anterior < 3) await db.execute("ALTER TABLE animales ADD COLUMN especie TEXT NOT NULL DEFAULT 'Bovino'");
       if (anterior < 4) await db.execute('ALTER TABLE animales ADD COLUMN documento TEXT');
       if (anterior < 5) await db.execute('ALTER TABLE incidencias ADD COLUMN detalle TEXT');
+      if (anterior < 6) await db.execute('ALTER TABLE animales ADD COLUMN extra TEXT');
     },
   );
 

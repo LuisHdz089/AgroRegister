@@ -48,7 +48,46 @@ class _Cabeza extends CustomPainter {
       canvas.drawCircle(Offset(50 + sep, y), 4.2, lleno);
     }
 
+    // Oreja alargada que sale de (x, 30) inclinada [ang] radianes (asno y mula).
+    void oreja(double x, double ang, double largo, double ancho) {
+      canvas.save();
+      canvas.translate(x, 30);
+      canvas.rotate(ang);
+      figura(Path()..addOval(Rect.fromLTRB(-ancho / 2, -largo, ancho / 2, 2)));
+      canvas.restore();
+    }
+
+    // Cara alargada con hocico y ollares (asno y mula; el caballo lleva además lucero y orejas cortas).
+    void caraEquina() {
+      figura(Path()
+        ..moveTo(50, 16)
+        ..cubicTo(72, 16, 77, 30, 74, 48)
+        ..cubicTo(72, 60, 70, 66, 70, 76)
+        ..cubicTo(70, 94, 30, 94, 30, 76)
+        ..cubicTo(30, 66, 28, 60, 26, 48)
+        ..cubicTo(23, 30, 28, 16, 50, 16)
+        ..close());
+      figura(Path()..addOval(const Rect.fromLTRB(35, 66, 65, 90)), medio);
+      canvas.drawOval(const Rect.fromLTRB(41, 74, 47, 82), lleno);
+      canvas.drawOval(const Rect.fromLTRB(53, 74, 59, 82), lleno);
+      ojos(48, 14);
+    }
+
     switch (especie) {
+      case 'Asno': // orejas muy largas y anchas, sin crin
+        oreja(36, -0.5, 32, 17);
+        oreja(64, 0.5, 32, 17);
+        caraEquina();
+      case 'Mula': // orejas largas y delgadas, con crin
+        oreja(38, -0.22, 28, 10);
+        oreja(62, 0.22, 28, 10);
+        caraEquina();
+        canvas.drawPath(
+            Path()
+              ..moveTo(43, 16)
+              ..quadraticBezierTo(50, 8, 58, 12)
+              ..quadraticBezierTo(53, 17, 51, 24),
+            trazo);
       case 'Equino': // cara alargada, orejas en punta, crin y lucero
         figura(Path()
           ..moveTo(36, 22)

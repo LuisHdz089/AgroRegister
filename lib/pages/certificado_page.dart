@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -7,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../datos.dart';
+import '../foto.dart';
 import '../iconos_especie.dart';
 import '../theme.dart';
 import 'animales_page.dart';
@@ -38,9 +38,9 @@ Future<Uint8List> certificadoPdf(DatosMovilizacion d, Rancho r, {bool comprimir 
   final gris = PdfColor.fromInt(AppColors.textMuted.toARGB32());
   pw.ImageProvider? fierro;
   final rutaFierro = r.fierroFoto;
-  if (rutaFierro != null && File(rutaFierro).existsSync()) {
+  if (bytesDeImagen(rutaFierro) case final bytes?) {
     try {
-      fierro = pw.MemoryImage(File(rutaFierro).readAsBytesSync());
+      fierro = pw.MemoryImage(bytes);
     } catch (_) {
       fierro = null; // formato que el PDF no admite (p. ej. HEIC): se omite la imagen
     }

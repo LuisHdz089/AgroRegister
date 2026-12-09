@@ -42,6 +42,7 @@ Además:
   - `image_picker` para fotos.
 - **Android nativo (Kotlin):** notificaciones, apertura de documentos (FileProvider) y barra de navegación oculta.
 - **iOS:** se compila en GitHub Actions (macOS).
+- **Web:** `sqflite_common_ffi_web` (SQLite en WebAssembly), publicada en GitHub Pages.
 
 ## Instalación
 
@@ -90,6 +91,20 @@ El archivo queda en `build/app/outputs/flutter-apk/app-release.apk`. Cópialo al
 ### iOS
 
 Cada push a `main` compila la app sin firmar con GitHub Actions (`.github/workflows/ios.yml`). El `.ipa` se descarga desde los artefactos del workflow y se instala con una herramienta de firmado como Sideloadly o AltStore.
+
+### Web
+
+La app también funciona en el navegador. Cada push a `main` la publica en GitHub Pages con GitHub Actions (`.github/workflows/web.yml`), en `https://luishdz089.github.io/VacaTec/`.
+
+Para activarlo una sola vez: en GitHub, **Settings → Pages → Source: GitHub Actions**.
+
+Para probarla en tu computadora:
+
+```bash
+flutter run -d chrome
+```
+
+Los datos se guardan en el navegador (SQLite en WebAssembly sobre IndexedDB), no en un servidor: cada navegador tiene los suyos y no se comparten con el teléfono. Las fotos y los documentos (hasta 3 MB) se guardan dentro de esa misma base. Las notificaciones del sistema solo existen en Android.
 
 ## Pruebas
 

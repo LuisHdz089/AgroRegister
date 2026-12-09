@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../foto.dart';
 import '../iconos_especie.dart';
+import '../importar_excel.dart';
 import '../theme.dart';
 import 'ficha_animal_page.dart';
 import 'movimientos_page.dart';
@@ -20,6 +21,8 @@ const especies = {
       'Pardo Suizo (Doble propósito)',
       'Angus Negro (Carne)',
       'Brahman (Carne)',
+      'Cebú (Carne)',
+      'Suizbú (Doble propósito)',
       'Charolais (Carne)',
       'Simmental (Doble propósito)',
       'Mestizo',
@@ -28,6 +31,8 @@ const especies = {
   'Equino': ('Caballo', 'Caballos', ['Cuarto de Milla', 'Pura Sangre', 'Árabe', 'Appaloosa', 'Criollo', 'Mestizo']),
   'Ovino': ('Borrego', 'Borregos', ['Pelibuey', 'Dorper', 'Katahdin', 'Suffolk', 'Merino', 'Mestizo']),
   'Porcino': ('Cerdo', 'Cerdos', ['Yorkshire', 'Landrace', 'Duroc', 'Hampshire', 'Pietrain', 'Mestizo']),
+  'Asno': ('Asno', 'Asnos', ['Criollo', 'Andaluz', 'Zamorano-Leonés', 'Mamut', 'Mestizo']),
+  'Mula': ('Mula', 'Mulas', ['Criolla', 'De carga', 'De silla']),
 };
 
 class Animal {
@@ -37,7 +42,8 @@ class Animal {
       this.enTratamiento = false,
       this.foto,
       this.especie = 'Bovino',
-      this.documento});
+      this.documento,
+      this.extra = const {}});
 
   final String codigo;
   final String nombre;
@@ -52,6 +58,8 @@ class Animal {
   final String? foto; // ruta local de la imagen
   final String especie; // clave de [especies]
   final String? documento; // ruta de la copia del documento adjunto (certificado, factura, guía…)
+  /// Otros datos traídos de un Excel (arete de la madre, fierro, clasificación…): nombre -> valor.
+  final Map<String, String> extra;
 
   /// Nombre de la especie para mostrar ("Caballo"…).
   String get nombreEspecie => especies[especie]?.$1 ?? especie;
@@ -63,8 +71,23 @@ class Animal {
       enTratamiento: enTratamiento ?? this.enTratamiento,
       foto: foto ?? this.foto,
       especie: especie,
-      documento: documento);
+      documento: documento,
+      extra: extra);
 }
+
+/// Datos de [Animal.extra] que se capturan en el formulario, con los mismos nombres que trae el Excel del
+/// productor (ver importar_excel.dart). "Fecha de nacimiento" también va en extra, pero se elige en el calendario.
+const camposExtra = [
+  ('Fierro', Icons.branding_watermark_outlined, 'Marca registrada'),
+  ('Arete de la madre', Icons.family_restroom, 'Ej. 3065327849'),
+  ('Arete anterior', Icons.history, 'Si se le cambió el arete'),
+  ('Fecha de aretado', Icons.event_available, 'Ej. 19/09/2026'),
+  ('Folio REEMO', Icons.receipt_long_outlined, 'Registro Electrónico de Movilización'),
+  ('Clasificación', Icons.category_outlined, 'Ej. Vientres, Vaquillas, Becerros lactantes'),
+  ('Origen', Icons.input, 'Ej. Venta, Progan 2014, Gratis'),
+  ('Productor', Icons.person_outline, 'Nombre del productor'),
+  ('UPP', Icons.home_work_outlined, 'Clave de la Unidad de Producción Pecuaria'),
+];
 
 /// Reemplaza en la lista compartida el animal con el mismo código.
 void actualizarAnimal(Animal nuevo) =>
@@ -173,6 +196,12 @@ class _AnimalesPageState extends State<AnimalesPage> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text('animales en rancho', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                ),
+                TextButton.icon(
+                  onPressed: () => importarAnimales(context),
+                  icon: const Icon(Icons.upload_file, size: 18),
+                  label: const Text('Importar Excel'),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.primary),
                 ),
               ],
             ),

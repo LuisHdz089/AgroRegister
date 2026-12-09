@@ -10,6 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vaca_tec/datos.dart';
 import 'package:vaca_tec/main.dart';
 import 'package:vaca_tec/foto.dart';
+import 'package:vaca_tec/importar_excel.dart';
 import 'package:vaca_tec/pages/animales_page.dart';
 import 'package:vaca_tec/pages/certificado_page.dart';
 import 'package:vaca_tec/pages/ficha_animal_page.dart';
@@ -358,6 +359,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Usar estos datos'), 300, scrollable: find.descendant(of: find.byType(NuevoAnimalPage), matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text('Usar estos datos'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Usar estos datos'));
     await tester.pumpAndSettle();
     expect(animales.value.length, total); // aún no se guarda
@@ -375,6 +379,10 @@ void main() {
     await tester.tap(find.text('Capturar datos de la cría'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Ej. Sol, La Pinta, Trueno'), 'Becerrito');
+    await tester.scrollUntilVisible(find.text('Usar estos datos'), 300,
+        scrollable: find.descendant(of: find.byType(NuevoAnimalPage), matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text('Usar estos datos'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Usar estos datos')); // la fecha de nacimiento ya viene del movimiento
     await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar'));
@@ -664,6 +672,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Guardar animal'), 300, scrollable: find.descendant(of: find.byType(NuevoAnimalPage), matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text('Guardar animal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar animal'));
     await tester.pumpAndSettle();
     final caballo = animales.value.last;
@@ -697,6 +708,12 @@ void main() {
     expect(nombreDocumento('/a/b/1731400000000_factura 2024.pdf'), 'factura 2024.pdf');
     expect(nombreDocumento('/a/b/guia.pdf'), 'guia.pdf');
     expect(nombreDocumento('/a/b/2024_ventas.xlsx'), '2024_ventas.xlsx'); // solo quita la marca de la copia
+    // Versión web: el archivo va dentro del dato, con su nombre.
+    final dato = UriData.fromBytes([1, 2, 3], parameters: {'name': 'guía 2026.pdf'}).toString();
+    expect(nombreDocumento(dato), 'guía 2026.pdf');
+    expect(bytesDeImagen(dato), [1, 2, 3]);
+    expect(bytesDeImagen('/no/existe.png'), isNull);
+    expect(bytesDeImagen(null), isNull);
     expect(nombreDocumento('/a/b/1731400000000_2024_ventas.xlsx'), '2024_ventas.xlsx');
   });
 
@@ -714,7 +731,9 @@ void main() {
     expect(find.text('GV-003'), findsOneWidget); // el código no cambia
 
     await tester.enterText(find.widgetWithText(TextField, 'Estrella'), 'Estrellita');
+    await tester.scrollUntilVisible(find.text('Guardar animal'), 300, scrollable: find.descendant(of: find.byType(NuevoAnimalPage), matching: find.byType(Scrollable)).first);
     await tester.ensureVisible(find.text('Guardar animal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar animal'));
     await tester.pumpAndSettle();
     final a = animales.value.firstWhere((x) => x.codigo == 'GV-003');
@@ -765,6 +784,149 @@ void main() {
     expect([filas[2][0], filas[2][2], filas[2][7], filas[2][9], filas[2][10]], ['GV-10', 'Cerdo', '77', 'Lechón', 'En tratamiento']);
   });
 
+  test('importar Excel: lee el padrón exportado y valida cada fila', () {
+    const a = Animal('GV-9', 'Luna', 'Macho', '2 años', 'Angus', null, 'X', color: 'Negro');
+    const b = Animal('GV-10', 'Mora', 'Hembra', '6 meses', 'Duroc', '77', 'Y', color: '', especie: 'Porcino');
+    // Mismo archivo que exporta la app: entran los dos, igual que como salieron.
+    final ida = animalesDeExcel(padronExcel([a, b]), []);
+    expect(ida.errores, isEmpty);
+    expect([for (final x in ida.nuevos) '${x.codigo}|${x.especie}|${x.sexo}|${x.arete}|${x.raza}'],
+        ['GV-9|Bovino|Macho|null|Angus', 'GV-10|Porcino|Hembra|77|Duroc']);
+
+    // Hecho a mano: columnas en otro orden, sin acentos, sin código, con errores y repetidos.
+    final libro = Excel.createExcel();
+    final hoja = libro[libro.getDefaultSheet()!];
+    for (final f in [
+      ['sexo', 'Codigo', 'especie', 'Nombre', 'Edad'],
+      ['hembra', '', 'Caballo', 'Canela', '3'],
+      ['Macho', 'GV-9', '', '', ''], // ya existe
+      ['', '', '', '', ''], // vacía: se ignora
+      ['Toro', '', '', '', ''], // sexo inválido
+      ['Macho', '', 'Llama', '', ''], // especie desconocida
+    ]) {
+      hoja.appendRow([for (final c in f) TextCellValue(c)]);
+    }
+    final r = animalesDeExcel(libro.save()!, [a]);
+    expect(r.repetidos, 1);
+    expect(r.errores, isEmpty);
+    // Las incompletas no se dan de alta: quedan para terminar su registro con el formulario.
+    expect([for (final p in r.pendientes) (p.fila, p.motivo)], [
+      (5, 'sexo "Toro" no válido, falta la fecha de nacimiento'),
+      (6, 'especie "Llama" no reconocida, falta la fecha de nacimiento'),
+    ]);
+    expect(r.nuevos.single.codigo, 'GV-010'); // siguiente después de GV-9
+    expect([r.nuevos.single.especie, r.nuevos.single.sexo, r.nuevos.single.raza],
+        ['Equino', 'Hembra', especies['Equino']!.$3.first]);
+    expect(() => animalesDeExcel([1, 2, 3], []), throwsA(anything)); // archivo dañado: lo atrapa importarAnimales
+  });
+
+  test('importar Excel: base de datos de bovinos del productor (encabezado en la fila 2, fechas numéricas)', () {
+    final libro = Excel.createExcel();
+    final hoja = libro[libro.getDefaultSheet()!];
+    CellValue v(Object x) => x is int ? IntCellValue(x) : TextCellValue('$x');
+    for (final f in <List<Object>>[
+      ['X', 'X', 'X', 'X', 'X'],
+      ['Consec.', 'No. Identificador', 'Estatus', 'Sexo', 'Raza', 'Fecha nacimiento', 'UBICACIÓN', 'NOMBRE', 'Fierro',
+        'Folio Reemo\n(Registro Electrónico de Movilización)', 'Fecha aretado', 'Arete de la madre'],
+      [52, '3079742262', 'VIGENTE', 'Macho', 'Cruza', 46152, '3a manga Silvio', 'Hijo de la Ardilla', 'Toño',
+        '', 46284, '3065327849'],
+      [44, '3079742269', 'FALLECIDO', 'Hembra', 'Cruza', 46113, 'Coli', '', 'Toño'],
+      [45, '3065327889', 'VIGENTE', 'Hembra', 'Cruza', 42064, 'Ordeña Tarcuaya', 'Flora', 'Irma'],
+      [46, '3065327889', 'VIGENTE', 'Hembra', 'Cruza', 42064, 'Ordeña Tarcuaya', 'Flora', 'Irma'], // arete repetido
+    ]) {
+      hoja.appendRow([for (final c in f) v(c)]);
+    }
+    final r = animalesDeExcel(libro.save()!, [], hoy: DateTime(2026, 12, 1));
+    expect(r.errores, isEmpty);
+    expect((r.bajas, r.repetidos), (1, 1));
+    expect([for (final a in r.nuevos) '${a.codigo}|${a.arete}|${a.sexo}|${a.edad}|${a.ubicacion}|${a.nombre}|${a.especie}'], [
+      'GV-001|3079742262|Macho|6 meses|3a manga Silvio|Hijo de la Ardilla|Bovino', // nació el 10/05/2026
+      'GV-002|3065327889|Hembra|11 años 9 m|Ordeña Tarcuaya|Flora|Bovino', // nació el 01/03/2015
+    ]);
+    expect(r.nuevos.first.extra, {
+      'Fecha de nacimiento': '10/05/2026',
+      'Fierro': 'Toño',
+      'Fecha de aretado': '19/09/2026',
+      'Arete de la madre': '3065327849',
+    }); // las celdas vacías (Folio REEMO) no se guardan
+    // Volver a importar el mismo archivo no duplica: los aretes ya existen.
+    expect(animalesDeExcel(libro.save()!, r.nuevos).repetidos, 3);
+  });
+
+  test('importar sin notificar: los avisos de los animales importados quedan como leídos', () {
+    final antes = animales.value;
+    addTearDown(() {
+      animales.value = antes;
+      avisosLeidos.value = {};
+    });
+    avisosLeidos.value = {};
+    sinNotificar(() => animales.value = [
+          ...animales.value,
+          const Animal('GV-901', '', 'Hembra', '2 años', 'Cruza', null, '', color: ''),
+        ]);
+    bool deGv901(Aviso a) => a.animal.codigo == 'GV-901';
+    expect(avisosActuales().where(deGv901), isNotEmpty); // sí tiene avisos (sin arete, sin vacunas)…
+    expect(avisosSinLeer().where(deGv901), isEmpty); // …pero no cuentan como nuevos
+    expect(avisosSinLeer(), isNotEmpty); // los que ya había siguen sin leer
+  });
+
+  testWidgets('completar registro: una fila incompleta del Excel se da de alta con el formulario', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2400));
+    final antes = animales.value;
+    addTearDown(() {
+      tester.binding.setSurfaceSize(null);
+      animales.value = antes;
+    });
+    const borrador = Animal('', 'Canela', '', '3 años', 'Cruza', '3065', 'Coli', color: '', extra: {'Fierro': 'Toño'});
+    await tester.pumpWidget(MaterialApp(
+      theme: temaApp(),
+      home: const CompletarRegistroPage([(fila: 7, motivo: 'falta el sexo', borrador: borrador)]),
+    ));
+    expect(find.text('falta el sexo'), findsOneWidget);
+    await tester.tap(find.text('Fila 7 • 3065 • Canela'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nuevo Registro'), findsOneWidget); // se da de alta, no se edita
+
+    await tester.scrollUntilVisible(find.text('Guardar animal'), 300, scrollable: find.descendant(of: find.byType(NuevoAnimalPage), matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text('Guardar animal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar animal'));
+    await tester.pump();
+    expect(find.text('Elige el sexo del animal'), findsOneWidget);
+    await tester.tap(find.text('Hembra'));
+    await tester.scrollUntilVisible(find.text('Guardar animal'), 300, scrollable: find.descendant(of: find.byType(NuevoAnimalPage), matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text('Guardar animal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar animal'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Todos los animales del Excel quedaron registrados.'), findsOneWidget);
+    final a = animales.value.last;
+    expect([a.nombre, a.sexo, a.edad, a.arete, a.ubicacion, a.extra['Fierro']], ['Canela', 'Hembra', '3 años', '3065', 'Coli', 'Toño']);
+    expect(a.codigo, startsWith('GV-'));
+
+    // Los datos del Excel se editan en el mismo formulario: el de la fecha la vuelve a calcular.
+    final conExcel = Animal(a.codigo, a.nombre, a.sexo, '1 año', a.raza, a.arete, a.ubicacion,
+        color: '', extra: {'Fecha de nacimiento': '01/12/2024', 'Fierro': 'Toño', 'Folio REEMO': 'R-1'});
+    actualizarAnimal(conExcel);
+    Navigator.of(tester.element(find.text('Completar registro')))
+        .push(MaterialPageRoute(builder: (_) => NuevoAnimalPage(editar: conExcel)));
+    await tester.pumpAndSettle();
+    expect(find.text('01/12/2024'), findsOneWidget); // fecha de nacimiento cargada en el calendario
+    expect(find.text('Toño'), findsOneWidget);
+    Finder campo(String hint) => find.ancestor(of: find.text(hint), matching: find.byType(TextField));
+    await tester.enterText(campo('Ej. 3065327849'), '3065327849'); // arete de la madre, nuevo
+    await tester.enterText(find.widgetWithText(TextField, 'R-1'), ''); // se borra el folio
+    await tester.scrollUntilVisible(find.text('Guardar animal'), 300, scrollable: find.descendant(of: find.byType(NuevoAnimalPage), matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(find.text('Guardar animal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar animal'));
+    await tester.pumpAndSettle();
+    final editado = animales.value.firstWhere((x) => x.codigo == a.codigo);
+    expect(editado.extra, {'Fecha de nacimiento': '01/12/2024', 'Fierro': 'Toño', 'Arete de la madre': '3065327849'});
+    expect(editado.edad, edadDesde(DateTime(2024, 12, 1), DateTime.now())); // ya no "1 año" fijo
+  });
+
   // ---- Base de datos y login. Van al final y en este orden: enlazan los datos globales con una base real. ----
   final ruta = '${Directory.systemTemp.createTempSync('vacatec').path}/prueba.db';
 
@@ -789,6 +951,10 @@ void main() {
 
     final nuevo = animales.value.first.copyWith(arete: 'X-1');
     actualizarAnimal(nuevo);
+    animales.value = [
+      ...animales.value,
+      const Animal('GV-900', '', 'Hembra', '', '', null, '', color: '', extra: {'Fierro': 'Toño', 'UPP': '3018'}),
+    ];
     movimientos.value = [
       Movimiento(folio: 'MOV-9', tipo: 'Compra', fecha: DateTime(2026, 1, 2), animal: nuevo, monto: 10),
     ];
@@ -800,7 +966,7 @@ void main() {
     // Se lee el archivo directamente: los cambios están en sus tablas.
     final db = await databaseFactoryFfi.openDatabase(ruta, options: OpenDatabaseOptions(singleInstance: false));
     expect((await db.query('animales', where: 'codigo = ?', whereArgs: [nuevo.codigo])).single['arete'], 'X-1');
-    expect((await db.query('animales')).length, codigosAntes.length);
+    expect((await db.query('animales')).length, codigosAntes.length + 1);
     final mov = (await db.query('movimientos')).single;
     expect([mov['folio'], mov['animal_codigo'], mov['monto']], ['MOV-9', nuevo.codigo, 10.0]);
     expect((await db.query('incidencias')).single['accion'], 'Curación en campo');
@@ -811,6 +977,7 @@ void main() {
     await iniciarDatos(ruta: ruta);
     expect(movimientos.value.single.animal.arete, 'X-1');
     expect(incidencias.value.single.fecha, DateTime(2026, 1, 3));
+    expect(animales.value.last.extra, {'Fierro': 'Toño', 'UPP': '3018'}); // datos del Excel
   });
 
   test('usuarios: registro, contraseña cifrada, inicio y cierre de sesión', () async {
@@ -896,8 +1063,9 @@ void main() {
     rancho.value = Rancho(nombre: 'Viejo', propietario: 'Ana', fierro: 'AV-1', capacidad: 5, fierroFoto: 'C:/fierro.png');
     await guardadoPendiente();
     final db = await databaseFactoryFfi.openDatabase(rutaV1, options: OpenDatabaseOptions(singleInstance: false));
-    expect(await db.getVersion(), 5);
+    expect(await db.getVersion(), 6);
     expect((await db.query('animales')).single.containsKey('documento'), isTrue); // v4
+    expect((await db.query('animales')).single.containsKey('extra'), isTrue); // v6
     expect((await db.query('rancho')).single['fierro_foto'], 'C:/fierro.png');
     await db.close();
     rancho.value = const Rancho();

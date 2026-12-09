@@ -18,6 +18,8 @@ const categoriasEspecie = {
   'Equino': (('Yegua', 'Yeguas'), ('Caballo', 'Caballos'), ('Potro', 'Potros')),
   'Ovino': (('Borrega', 'Borregas'), ('Semental', 'Sementales'), ('Cordero', 'Corderos')),
   'Porcino': (('Vientre', 'Vientres'), ('Engorda', 'Engorda'), ('Lechón', 'Lechones')),
+  'Asno': (('Burra', 'Burras'), ('Burro', 'Burros'), ('Pollino', 'Pollinos')),
+  'Mula': (('Mula', 'Mulas'), ('Macho', 'Machos'), ('Muleto', 'Muletos')),
 };
 
 /// Para el censo de varias especies juntas.

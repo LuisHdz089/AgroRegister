@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'datos.dart';
 import 'pages/notificaciones_page.dart';
 
 const _canal = MethodChannel('agroregister/notificaciones'); // ver MainActivity.kt
@@ -11,7 +12,8 @@ const _canal = MethodChannel('agroregister/notificaciones'); // ver MainActivity
 const maxAvisosSueltos = 3;
 
 Future<void> _llamar(String metodo, [Map<String, Object>? args]) async {
-  if (!Platform.isAndroid) return; // shortcut: solo Android; iOS y escritorio requieren su propio código nativo
+  // shortcut: solo Android; iOS, escritorio y web requieren su propio código (en web, Platform no existe)
+  if (kIsWeb || !Platform.isAndroid) return;
   try {
     await _canal.invokeMethod(metodo, args);
   } catch (e) {
@@ -40,6 +42,24 @@ String resumenAvisos(List<Aviso> avisos) {
 }
 
 bool _iniciado = false;
+bool _silencio = false;
+
+/// Aplica [cambio] sin notificar al teléfono los avisos que genere (p. ej. al importar muchos animales de un
+/// Excel). Esos avisos quedan como leídos para que tampoco se notifiquen al volver a abrir la app.
+void sinNotificar(void Function() cambio) {
+  final antes = avisosActuales().map(claveAviso).toSet();
+  _silencio = true;
+  try {
+    cambio();
+  } finally {
+    _silencio = false;
+  }
+  avisosLeidos.value = {
+    ...avisosLeidos.value,
+    for (final a in avisosActuales())
+      if (!antes.contains(claveAviso(a))) claveAviso(a),
+  };
+}
 
 /// Muestra los avisos de campo como notificaciones del dispositivo: al entrar a la app un resumen de los que
 /// hay, y después cada aviso nuevo que aparezca mientras se usa (o un resumen si llegan muchos juntos).
@@ -61,7 +81,7 @@ void iniciarNotificaciones() {
       for (final a in avisosActuales())
         if (vistos.add(claveAviso(a))) a,
     ];
-    if (nuevos.isEmpty) return;
+    if (nuevos.isEmpty || _silencio) return; // en silencio solo se registran como ya notificados
     if (nuevos.length > maxAvisosSueltos) {
       _mostrar(2, '${nuevos.length} avisos nuevos', resumenAvisos(nuevos));
       return;

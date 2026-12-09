@@ -123,6 +123,7 @@ class _NuevoMovimientoPageState extends State<NuevoMovimientoPage> {
   }
 
   Future<void> _capturarNuevo() async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar(); // el aviso de "falta capturar" taparía el botón del formulario
     final a = await Navigator.of(context).push<Animal>(MaterialPageRoute(
       builder: (_) => NuevoAnimalPage(
         editar: _nuevo,

@@ -7,6 +7,7 @@ import '../foto.dart';
 import '../iconos_especie.dart';
 import '../theme.dart';
 import 'animales_page.dart';
+import 'movimientos_page.dart';
 
 /// "2 años 9 m", "1 año", "6 meses" a partir de la fecha de nacimiento.
 String edadDesde(DateTime nac, DateTime hoy) {
@@ -24,9 +25,10 @@ String edadDesde(DateTime nac, DateTime hoy) {
 // Con [soloDevolver] no guarda nada: devuelve el animal al cerrarse (alta por compra o nacimiento,
 // que se guarda junto con su movimiento).
 class NuevoAnimalPage extends StatefulWidget {
-  const NuevoAnimalPage({super.key, this.editar, this.soloDevolver = false, this.nacimiento});
+  const NuevoAnimalPage({super.key, this.editar, this.borrador, this.soloDevolver = false, this.nacimiento});
 
   final Animal? editar;
+  final Animal? borrador; // datos a medias (p. ej. una fila de Excel incompleta): se llenan, pero se da de alta
   final bool soloDevolver;
   final DateTime? nacimiento; // fecha de nacimiento ya conocida (cría)
 
@@ -35,11 +37,17 @@ class NuevoAnimalPage extends StatefulWidget {
 }
 
 class _NuevoAnimalPageState extends State<NuevoAnimalPage> {
-  late final Animal? _e = widget.editar;
+  late final Animal? _e = widget.editar ?? widget.borrador;
   late final _nombre = TextEditingController(text: _e?.nombre);
   late final _color = TextEditingController(text: _e == null || _e.color == "—" ? "" : _e.color);
   late final _arete = TextEditingController(text: _e?.arete);
-  final _fierro = TextEditingController(text: rancho.value.nombre);
+  late final _ubicacion = TextEditingController(text: _e == null || _e.ubicacion == 'Sin asignar' ? '' : _e.ubicacion);
+  late final _nota = TextEditingController(text: _e?.nota);
+  // Fierro, arete de la madre, folio REEMO…: los mismos datos que el Excel del productor.
+  late final _extras = {
+    for (final (campo, _, _) in camposExtra)
+      campo: TextEditingController(text: _e?.extra[campo] ?? (campo == 'Fierro' ? rancho.value.nombre : null)),
+  };
   late String _sexo = _e?.sexo ?? "Hembra";
   late String _especie = _e?.especie ?? 'Bovino';
   late String _raza = _e == null ? _opcionesRaza.first : _opcionesRaza.firstWhere((r) => r.startsWith(_e.raza));
@@ -55,18 +63,26 @@ class _NuevoAnimalPageState extends State<NuevoAnimalPage> {
         _especie = e;
         _raza = _opcionesRaza.first;
       });
-  late DateTime? _nacimiento = widget.nacimiento;
+  late DateTime? _nacimiento = widget.nacimiento ?? _deFecha(_e?.extra['Fecha de nacimiento']);
+
+  /// "10/05/2026" -> fecha; null si no tiene ese formato.
+  static DateTime? _deFecha(String? t) => switch (t?.split('/').map(int.tryParse).toList()) {
+        [final d?, final m?, final a?] => DateTime(a, m, d),
+        _ => null,
+      };
   late String? _foto = _e?.foto;
   late String? _documento = _e?.documento;
 
-  late final String _codigo = _e?.codigo ?? () {
+  late final String _codigo = widget.editar?.codigo ?? () {
+    final propio = widget.borrador?.codigo ?? ''; // el del Excel, si no lo usa ya otro animal
+    if (propio.isNotEmpty && !animales.value.any((a) => a.codigo == propio)) return propio;
     final ultimo = animales.value.map((a) => int.tryParse(a.codigo.substring(3)) ?? 0).fold(0, max);
     return 'GV-${(ultimo + 1).toString().padLeft(3, '0')}';
   }();
 
   @override
   void dispose() {
-    for (final c in [_nombre, _color, _arete, _fierro]) {
+    for (final c in [_nombre, _color, _arete, _ubicacion, _nota, ..._extras.values]) {
       c.dispose();
     }
     super.dispose();
@@ -84,14 +100,26 @@ class _NuevoAnimalPageState extends State<NuevoAnimalPage> {
   }
 
   void _guardar() {
-    if (_nacimiento == null && _e == null) {
+    if (_sexo != 'Hembra' && _sexo != 'Macho') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Elige el sexo del animal')));
+      return;
+    }
+    if (_nacimiento == null && (_e == null || _e.edad.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Indica la fecha de nacimiento o edad aproximada')),
       );
       return;
     }
     final arete = _arete.text.trim();
+    final ubicacion = _ubicacion.text.trim();
+    final nota = _nota.text.trim();
     final e = _e;
+    final n = _nacimiento;
+    final extra = {
+      ...?e?.extra,
+      if (n != null) 'Fecha de nacimiento': fechaCorta(n),
+      for (final MapEntry(key: campo, value: c) in _extras.entries) campo: c.text.trim(),
+    }..removeWhere((campo, v) => v.isEmpty || (campo == 'Fierro' && v == rancho.value.nombre)); // vacío = sin dato
     final animal = Animal(
       _codigo,
       _nombre.text.trim(),
@@ -99,21 +127,22 @@ class _NuevoAnimalPageState extends State<NuevoAnimalPage> {
       _nacimiento == null ? e!.edad : edadDesde(_nacimiento!, DateTime.now()),
       _raza.split(' (').first,
       arete.isEmpty ? null : arete,
-      e?.ubicacion ?? 'Sin asignar',
+      ubicacion.isEmpty ? 'Sin asignar' : ubicacion,
       color: _color.text.trim().isEmpty ? '—' : _color.text.trim(),
-      nota: e?.nota,
+      nota: nota.isEmpty ? null : nota,
       enTratamiento: e?.enTratamiento ?? false,
       foto: _foto,
       especie: _especie,
       documento: _documento,
+      extra: extra,
     );
     if (widget.soloDevolver) return Navigator.of(context).pop(animal);
-    if (e == null) {
+    if (widget.editar == null) {
       animales.value = [...animales.value, animal];
     } else {
       actualizarAnimal(animal);
     }
-    Navigator.of(context).pop();
+    Navigator.of(context).pop(animal);
   }
 
   @override
@@ -123,7 +152,7 @@ class _NuevoAnimalPageState extends State<NuevoAnimalPage> {
       appBar: AppBar(
         backgroundColor: AppColors.background,
         surfaceTintColor: Colors.transparent,
-        title: Text(widget.soloDevolver ? 'Datos del animal' : (_e == null ? "Nuevo Registro" : "Editar Registro"),
+        title: Text(widget.soloDevolver ? 'Datos del animal' : (widget.editar == null ? "Nuevo Registro" : "Editar Registro"),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
         actions: [
           Padding(
@@ -243,12 +272,12 @@ class _NuevoAnimalPageState extends State<NuevoAnimalPage> {
               TextSpan(text: '*', style: TextStyle(color: AppColors.danger)),
             ])),
             child: GridView.count(
-              crossAxisCount: 4,
+              crossAxisCount: 3, // 6 especies: dos filas parejas
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              childAspectRatio: 0.95,
+              childAspectRatio: 1.3,
               children: [
                 for (final MapEntry(key: clave, value: (nombre, _, _)) in especies.entries)
                   Material(
@@ -354,6 +383,16 @@ class _NuevoAnimalPageState extends State<NuevoAnimalPage> {
                 controller: _color, icon: Icons.palette_outlined, hint: 'Ej. Blanco con manchas negras, cuerno mocho'),
           ),
           _Seccion(
+            label: const Text('Ubicación'),
+            child: _Campo(controller: _ubicacion, icon: Icons.place_outlined, hint: 'Ej. Potrero 3, Ordeña, 2a manga'),
+          ),
+          _Seccion(
+            label: Text.rich(TextSpan(text: 'Nota ', children: [
+              TextSpan(text: '(opcional)', style: TextStyle(fontWeight: FontWeight.w400, color: AppColors.textMuted)),
+            ])),
+            child: _Campo(controller: _nota, icon: Icons.sticky_note_2_outlined, hint: 'Ej. Primer parto'),
+          ),
+          _Seccion(
             label: Text.rich(TextSpan(text: 'Documento ', children: [
               TextSpan(text: '(opcional)', style: TextStyle(fontWeight: FontWeight.w400, color: AppColors.textMuted)),
             ])),
@@ -421,11 +460,13 @@ class _NuevoAnimalPageState extends State<NuevoAnimalPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _Campo(controller: _arete, icon: Icons.label_outline, hint: 'Ej. Arete: 2592'),
-                const SizedBox(height: 14),
-                Text('Fierro o marca del rancho',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
-                const SizedBox(height: 8),
-                _Campo(controller: _fierro, icon: Icons.branding_watermark_outlined, hint: 'Marca registrada'),
+                for (final (campo, icono, ejemplo) in camposExtra) ...[
+                  const SizedBox(height: 14),
+                  Text(campo == 'Fierro' ? 'Fierro o marca' : campo,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
+                  const SizedBox(height: 8),
+                  _Campo(controller: _extras[campo]!, icon: icono, hint: ejemplo),
+                ],
               ],
             ),
           ),

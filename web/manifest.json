@@ -3,9 +3,9 @@
     "short_name": "AgroRegister",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#18422D",
+    "theme_color": "#18422D",
+    "description": "Registro de ganado para el rancho: animales, movimientos, incidencias y reportes.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
